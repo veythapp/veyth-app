@@ -34,10 +34,6 @@ own wallet, and the contract refuses anything outside those limits, even if the 
 Withdrawals and new limits need two signatures from the owner: the wallet (ECDSA) and a post-quantum key (ML-DSA-44,
 [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)). Breaking one of them is not enough.
 
-> [!WARNING]
-> VEYTH is experimental and has not been audited. On Robinhood Chain every treasury is capped at **0.001 ETH**, ETH only.
-> Deposit only what you could lose.
-
 ## How a payment travels
 
 ```mermaid
