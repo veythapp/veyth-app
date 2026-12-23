@@ -22,7 +22,7 @@
   <img alt="ML-DSA-44" src="https://img.shields.io/badge/signatures-ECDSA%20%2B%20ML--DSA--44-0c0e13?style=flat-square">
   <img alt="Robinhood Chain" src="https://img.shields.io/badge/network-Robinhood%20Chain-0c0e13?style=flat-square">
   <img alt="MCP" src="https://img.shields.io/badge/agents-MCP-0c0e13?style=flat-square">
-  <img alt="Not audited" src="https://img.shields.io/badge/audit-none%20yet-c22a20?style=flat-square">
+  <a href="docs/SECURITY_REVIEW.md"><img alt="Internal review, no independent audit" src="https://img.shields.io/badge/audit-internal%20review-b7791f?style=flat-square"></a>
 </p>
 
 ---
