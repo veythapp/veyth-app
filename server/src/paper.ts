@@ -55,11 +55,11 @@ export function paper(s: Store, source: PriceSource) {
     return fee;
   };
   /** Fills resting limit orders whose price was reached. */
-  const sweep = async () => {
-    if (!s.one("SELECT 1 FROM paper_order WHERE status='open' LIMIT 1")) return;
+  const sweep = async (only?: string) => {
+    if (!s.one("SELECT 1 FROM paper_order WHERE status='open' AND address=coalesce(?,address) LIMIT 1", only ?? null)) return;
     const { prices } = await source();
     s.tx(() => {
-      for (const o of s.all("SELECT o.* FROM paper_order o JOIN tenant t ON t.address=o.address WHERE o.status='open' AND t.stopped=0 ORDER BY o.id")) {
+      for (const o of s.all("SELECT o.* FROM paper_order o JOIN tenant t ON t.address=o.address WHERE o.status='open' AND t.stopped=0 AND o.address=coalesce(?,o.address) ORDER BY o.id", only ?? null)) {
         const m = prices[o.symbol]!;
         if (o.side === 'buy' ? m > o.limit_price : m < o.limit_price) continue;
         const r = fill(o as any, m, prices);
@@ -73,7 +73,7 @@ export function paper(s: Store, source: PriceSource) {
   const history = (address: string, limit = 50) => s.all('SELECT id,symbol,side,qty,kind,limit_price,status,price,fee,source,created FROM paper_order WHERE address=? ORDER BY id DESC LIMIT ?', address, limit);
   return {
     sweep, history, source,
-    async get(address: string) { const q = await source(); await sweep(); return { ...account(address, q.prices), prices: q.prices, at: q.at, source: q.source, orders: history(address) }; },
+    async get(address: string) { const q = await source(); await sweep(address); return { ...account(address, q.prices), prices: q.prices, at: q.at, source: q.source, orders: history(address) }; },
     async order(address: string, b: Row, from: string) {
       const symbol = String(b.symbol), side = String(b.side), kind = String(b.kind ?? 'market');
       if (!(SYMBOLS as readonly string[]).includes(symbol)) throw new Refusal(`Choose one of ${SYMBOLS.join(', ')}.`);

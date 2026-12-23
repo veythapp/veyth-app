@@ -6,8 +6,8 @@ import { client, isLocal } from '../chain/config.ts';
 import { KeyProvider, useKeys, type KeyInfo } from '../chain/keys.tsx';
 import { useOwnerJob, type NewKey } from '../chain/ownerJob.tsx';
 import { useStore } from '../chain/store.tsx';
-import { prepareStartRecovery, type Treasury } from '../chain/treasury.ts';
-import { useTx } from '../chain/tx.tsx';
+import { prepareStartRecovery, requireKeyWallet, type Treasury } from '../chain/treasury.ts';
+import { explain, useTx } from '../chain/tx.tsx';
 import { useWallet } from '../chain/wallet.tsx';
 import { Addr, Field, Note, parseAddress, short, span, when } from './kit.tsx';
 import { KeyGate, KeySetup } from './panels.tsx';
@@ -78,9 +78,9 @@ function Setup({ t, done }: { t: Treasury; done(): void }) {
       e.preventDefault();
       const a = parseAddress(who);
       if (!a || a === t.owner || a === t.address || a === zeroAddress) return setError('Enter a wallet other than the owner.');
-      setOk({ recovery: a, delay: BigInt(wait) });
+      requireKeyWallet(a, 'That is a smart contract wallet. It could take over but never withdraw. Use a normal wallet.').then(() => setOk({ recovery: a, delay: BigInt(wait) }), (x) => setError(explain(x)));
     }}>
-      <Field label="Recovery wallet address" placeholder="0x…" value={who} error={error} hint="Keep this wallet on a different device." onChange={(e) => { setWho(e.target.value); setError(''); }} />
+      <Field label="Recovery wallet address" placeholder="0x…" value={who} error={error} hint="A normal wallet on a different device, not a smart contract wallet." onChange={(e) => { setWho(e.target.value); setError(''); }} />
       <Field label="Waiting period" hint="Longer gives you more time to notice and cancel.">{(id) => <select id={id} value={wait} onChange={(e) => setWait(e.target.value)}>{WAITS.map((w) => <option key={String(w)} value={String(w)}>{span(w)}</option>)}</select>}</Field>
       <div className="actions"><button className="btn">Continue</button></div>
     </form>

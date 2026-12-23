@@ -7,7 +7,7 @@ import { chain, client, isLocal, quorumRead } from '../chain/config.ts';
 import { useKeys } from '../chain/keys.tsx';
 import { useOwnerJob } from '../chain/ownerJob.tsx';
 import { useStore } from '../chain/store.tsx';
-import type { Allowance, Treasury } from '../chain/treasury.ts';
+import { requireKeyWallet, type Allowance, type Treasury } from '../chain/treasury.ts';
 import { explain, useTx, type Job } from '../chain/tx.tsx';
 import { useWallet } from '../chain/wallet.tsx';
 import { encodeTreasuryRegistrationMessage, toHex } from '../crypto/index.ts';
@@ -68,6 +68,8 @@ export function TreasuryNew() {
       review: [['Owner', <span className="mono">{address}</span>], ['Key fingerprint', <span className="mono">{short(key!.fingerprint)}</span>], ['Network', chain.name]],
       warning: 'Set up recovery in the Safety tab before you deposit. Without it, a lost key file or wallet locks the funds.',
       prepare: async (step) => {
+        step('Checking your wallet type');
+        await requireKeyWallet(address, 'This account is a smart contract wallet. It could deposit but never withdraw, so use a normal wallet account.');
         step('Checking the factory contract');
         const { index, message } = await quorumRead(async (c, blockNumber) => {
           const code = await c.getCode({ address: deployment.factory, blockNumber });

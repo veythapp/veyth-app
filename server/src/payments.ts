@@ -18,6 +18,7 @@ export function payments(s: Store, chain: Chain, active: (me: string) => void) {
     const earlier = s.one('SELECT * FROM payment WHERE agent=? AND idem=?', a.id, idem);
     if (earlier) return earlier;
     const reason = text(b.reason ?? '', 'Reason', 300, 0);
+    if (String(b.amount).length > 80) throw new Refusal('The amount is too long.');
     const r = await chain.evaluate({ treasury: a.treasury, allowanceId: a.allowance, recipient: b.recipient, amount: b.amount });
     expire();
     if (Number(s.one("SELECT count(*) n FROM payment WHERE agent=? AND status IN ('waiting','sending')", a.id)!.n) >= 20) throw new Refusal('This agent already has 20 payments waiting.', 429);

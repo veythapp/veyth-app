@@ -19,6 +19,12 @@ export interface Treasury {
 export const listTreasuries = (d: Deployment, owner: Address) =>
   client.readContract({ address: d.factory, abi: factoryAbi, functionName: 'treasuriesOf', args: [owner] });
 
+/** The contract only accepts signatures made by a wallet key. A contract wallet, such as a Safe, could deposit but never withdraw. */
+export async function requireKeyWallet(a: Address, message: string) {
+  const code = await client.getCode({ address: a });
+  if (code && !code.toLowerCase().startsWith('0xef0100')) throw new Error(message); // 0xef0100 marks a normal account with EIP-7702
+}
+
 type Logs = Awaited<ReturnType<PublicClient['getLogs']>>;
 const SPAN = 9_000_000n; // Robinhood Chain serves up to 10 million blocks per request, about 13 days
 const RESCAN = 600n; // the newest blocks are read again, in case the network replaced them

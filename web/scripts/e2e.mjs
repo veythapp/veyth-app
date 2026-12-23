@@ -109,6 +109,9 @@ try {
   await btn('Unlock key').click();
   await page.getByText('its backup works').waitFor();
   await page.getByRole('checkbox').check();
+  await rpc('anvil_setCode', [owner, '0x6001']);
+  await btn('Review and create').click(); await btn('Create treasury', dlg()).click(); await dlg().getByText(/smart contract wallet/).waitFor(); await btn('Close', dlg().locator('.actions')).click();
+  await rpc('anvil_setCode', [owner, '0x']);
   await btn('Review and create').click();
   await confirmTx('Create treasury', 'Treasury created');
   await page.getByRole('tab', { name: 'Funds' }).waitFor();

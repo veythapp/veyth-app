@@ -168,6 +168,8 @@ npm run deploy -- --send                    # sends a real transaction
 | Key registry | [`0x6985bF95a702CDc20e4D0C56cafA55d6B907D557`](https://robinhoodchain.blockscout.com/address/0x6985bF95a702CDc20e4D0C56cafA55d6B907D557) |
 
 - **The factory is not a token.** It creates treasuries. Do not send funds to it.
+- **Own a treasury with a normal wallet account**, not a smart contract wallet such as a Safe. The contract only accepts signatures
+  made by a wallet key, so a contract wallet could deposit but never withdraw. The app refuses the ones it can detect.
 - **The factory accepts one verifier and one registry**, both pinned by address and code hash in
   [`VeythTreasuryFactory.sol`](contracts/src/VeythTreasuryFactory.sol). The verifier and the registry were already on the
   network; VEYTH did not deploy them.

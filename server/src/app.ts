@@ -1,7 +1,8 @@
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { recoverTypedDataAddress, type Address, type Hex } from 'viem';
 import { addr, type Chain } from './chain.ts';
-import { now, num, openStore, Refusal, sha, text, token, vault, type Row } from './core.ts';
+import { network, now, num, openStore, Refusal, sha, text, token, vault, type Row } from './core.ts';
 import { payments } from './payments.ts';
 import { site } from './site.ts';
 import type { webFiles } from './web.ts';
@@ -17,7 +18,9 @@ export interface Options { dir: string; secret?: string; origins: string[]; chai
   /** Serves the built website from the same address. */
   web?: ReturnType<typeof webFiles>;
   /** Behind a reverse proxy: take the visitor's address from the last X-Forwarded-For entry. */
-  trustProxy?: boolean }
+  trustProxy?: boolean;
+  /** Above this size the gateway takes no new accounts, so strangers cannot fill the disk. */
+  maxMb?: number }
 
 const TYPES = {
   Login: [{ name: 'account', type: 'address' }, { name: 'expiresAt', type: 'uint256' }, { name: 'nonce', type: 'bytes32' }],
@@ -30,18 +33,23 @@ const PAY_TOOL = { type: 'function', function: { name: 'request_payment', descri
 export function gateway(o: Options) {
   const s = openStore(o.dir), keys = vault(o.dir, o.secret), book = paper(s, o.prices), hits = new Map<string, { n: number; reset: number }>();
 
+  // A nonce proves itself (expiry, random part, HMAC), so nothing is stored until it is used. Anyone may ask for one
+  // for any address, and must not be able to use up the attempts of its owner that way.
+  const nonceKey = randomBytes(32);
+  const mac = (head: Buffer, address: string, purpose: string) => createHmac('sha256', nonceKey).update(head).update(`${address}|${purpose}`).digest().subarray(0, 16);
   const nonce = (address: string, purpose: string) => {
-    s.run('DELETE FROM nonce WHERE expires<?', now());
-    if (Number(s.one('SELECT count(*) n FROM nonce WHERE address=?', address)!.n) >= 20) throw new Refusal('Too many sign-in attempts. Wait five minutes.', 429);
-    const n = `0x${sha(token('n'))}`;
-    s.run('INSERT INTO nonce VALUES(?,?,?,?)', n, address, purpose, now() + 300);
-    return n;
+    const head = Buffer.alloc(16);
+    head.writeUInt32BE(now() + 300); randomBytes(12).copy(head, 4);
+    return `0x${Buffer.concat([head, mac(head, address, purpose)]).toString('hex')}`;
   };
   const signed = async (kind: keyof typeof TYPES, address: Address, purpose: string, message: Row, signature: unknown) => {
-    const used = s.run('DELETE FROM nonce WHERE nonce=? AND address=? AND purpose=? AND expires>=?', String(message.nonce), address, purpose, now()).changes;
-    if (!used) throw new Refusal('This request expired. Try again.', 401);
+    const old = () => new Refusal('This request expired. Try again.', 401), n = String(message.nonce);
+    if (!/^0x[0-9a-f]{64}$/.test(n)) throw old();
+    const raw = Buffer.from(n.slice(2), 'hex'), head = raw.subarray(0, 16), expires = head.readUInt32BE();
+    if (expires < now() || !timingSafeEqual(raw.subarray(16), mac(head, address, purpose))) throw old();
     const who = await recoverTypedDataAddress({ domain: { name: 'VEYTH Gateway', version: '1', chainId: o.chain.chainId }, types: TYPES, primaryType: kind, message, signature: signature as Hex } as any).catch(() => null);
     if (who !== address) throw new Refusal('The signature does not match this account.', 401);
+    if (!s.run('INSERT OR IGNORE INTO nonce VALUES(?,?,?,?)', n, address, purpose, expires).changes) throw old(); // each one works once
   };
   const agentOf = (me: string, id: unknown) => s.one('SELECT * FROM agent WHERE id=? AND address=?', Number(id), me) ?? (() => { throw new Refusal('That agent does not exist.', 404); })();
   const show = ({ secret, address: _a, payer_hash, payer_instance: _i, payer_seen, ...a }: Row) => ({ ...a, hasKey: !!secret || !!o.llmKey, ownKey: !!secret, payer: !payer_hash ? 'none' : payer_seen > now() - 20 ? 'online' : payer_seen ? 'offline' : 'new' });
@@ -248,7 +256,7 @@ export function gateway(o: Options) {
     if (path === '/healthz') return send(200, { ok: true, chainId: o.chain.chainId });
     if (o.web && (req.method === 'GET' || req.method === 'HEAD') && path !== '/mcp') return o.web(req, res, path);
     if (req.method !== 'POST') return send(405, { error: 'Use POST.' });
-    const ip = (o.trustProxy && String(req.headers['x-forwarded-for'] ?? '').split(',').pop()!.trim()) || (req.socket.remoteAddress ?? ''), h = hits.get(ip);
+    const ip = network((o.trustProxy && String(req.headers['x-forwarded-for'] ?? '').split(',').pop()!.trim()) || (req.socket.remoteAddress ?? '')), h = hits.get(ip);
     // Every open page reads /site again and again, and many visitors can share one address, so it does not count.
     if (path === '/site') { /* free */ } else if (!h || h.reset < now()) { if (hits.size > 10_000) hits.clear(); hits.set(ip, { n: 1, reset: now() + 60 }); } else if (++h.n > 300) return send(429, { error: 'Too many requests. Wait a minute.' });
     try {
@@ -265,8 +273,8 @@ export function gateway(o: Options) {
       if (path === '/session/login') {
         const a = addr(b.address, 'Account'), exp = num(b.expiresAt, 'Session end', now() + 5, now() + 43_260);
         await signed('Login', a, 'login', { account: a, expiresAt: BigInt(exp), nonce: b.nonce }, b.signature);
+        if (s.megabytes() > (o.maxMb ?? 1024) && !s.one('SELECT 1 FROM tenant WHERE address=?', a)) throw new Refusal('This gateway takes no new accounts right now.', 503);
         const t = token('s_');
-        s.run('DELETE FROM session WHERE expires<?', now());
         s.run('INSERT INTO session VALUES(?,?,?)', sha(t), a, exp); s.run('INSERT OR IGNORE INTO tenant(address) VALUES(?)', a); s.audit(a, 'info', 'Signed in', 'Wallet signature');
         return send(200, { token: t, expires: exp });
       }
@@ -290,5 +298,8 @@ export function gateway(o: Options) {
   const server = createServer((q, r) => void handle(q, r));
   const timer = setInterval(() => void book.sweep().catch(() => {}), 15_000);
   timer.unref();
-  return { server, store: s, close: () => new Promise<void>((done) => { clearInterval(timer); server.closeAllConnections(); server.close(() => { s.close(); done(); }); }) };
+  s.tidy();
+  const cleaner = setInterval(() => { try { s.tidy(); } catch (e) { console.error('tidy', e instanceof Error ? e.message : e); } }, 600_000);
+  cleaner.unref();
+  return { server, store: s, tidy: s.tidy, close: () => new Promise<void>((done) => { clearInterval(timer); clearInterval(cleaner); server.closeAllConnections(); server.close(() => { s.close(); done(); }); }) };
 }

@@ -1,4 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
+import { isIPv6 } from 'node:net';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -23,6 +24,15 @@ export function text(v: unknown, name: string, max: number, min = 1): string {
 export function num(v: unknown, name: string, min: number, max: number): number {
   if (typeof v !== 'number' || !Number.isFinite(v) || v < min || v > max) throw new Refusal(`${name} must be between ${min} and ${max}.`);
   return v;
+}
+
+/** Whom to count a request against. One IPv6 visitor owns a whole /64, so every address in it is the same visitor. */
+export function network(ip: string): string {
+  const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(ip)?.[1];
+  if (v4 || !isIPv6(ip)) return v4 ?? ip;
+  const [head = '', tail] = ip.split('%')[0]!.replace(/\d+\.\d+\.\d+\.\d+$/, '0:0').split('::'), parts = (x = '') => x.split(':').filter(Boolean);
+  const a = parts(head), b = parts(tail);
+  return `${[...a, ...Array(Math.max(0, 8 - a.length - b.length)).fill('0'), ...b].slice(0, 4).map((x) => parseInt(x, 16).toString(16)).join(':')}::/64`;
 }
 
 export function openStore(dir: string) {
@@ -50,7 +60,16 @@ export function openStore(dir: string) {
   const run = (sql: string, ...p: any[]) => db.prepare(sql).run(...p);
   const tx = <T>(f: () => T): T => { db.exec('BEGIN IMMEDIATE'); try { const r = f(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } };
   const audit = (address: string, level: 'info' | 'warn', event: string, detail: string) => run('INSERT INTO audit(address,at,level,event,detail) VALUES(?,?,?,?,?)', address, now(), level, event, detail.slice(0, 500));
-  return { db, all, one, run, tx, audit, close: () => db.close() };
+  /** Keeps the newest rows of each account. Paid and open payments always stay: they protect against paying twice. */
+  const tidy = () => {
+    run('DELETE FROM session WHERE expires<?', now()); run('DELETE FROM nonce WHERE expires<?', now());
+    for (const [table, by, keep, where] of [
+      ['audit', 'address', 1000, '1'], ['run', 'agent', 100, "status<>'running'"], ['paper_order', 'address', 200, "status<>'open'"],
+      ['payment', 'agent', 200, "status NOT IN ('paid','waiting','sending')"], ['credential', 'address', 100, `(revoked=1 OR expires<${now()})`]] as const)
+      run(`DELETE FROM ${table} WHERE id IN (SELECT id FROM (SELECT id, row_number() OVER (PARTITION BY ${by} ORDER BY id DESC) r FROM ${table} WHERE ${where}) WHERE r>${keep})`);
+  };
+  const megabytes = () => { const p = (n: string) => Number(Object.values(one(`PRAGMA ${n}`)!)[0]); return ((p('page_count') - p('freelist_count')) * p('page_size')) / 1048576; };
+  return { db, all, one, run, tx, audit, tidy, megabytes, close: () => db.close() };
 }
 export type Store = ReturnType<typeof openStore>;
 

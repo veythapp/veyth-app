@@ -90,11 +90,12 @@ export async function payer(o: PayerOptions) {
   };
   /** Follows one signed transaction to its end. It is sent again as is, never signed anew. */
   const settle = async (e: Entry) => {
-    for (let i = 0; e.status === 'sent' && i < 240; i++) {
+    for (let i = 0, gone = 0; e.status === 'sent' && i < 240; i++) {
       const r = await client.getTransactionReceipt({ hash: e.hash }).catch(() => null);
       if (r) { e.status = r.status === 'success' ? 'paid' : 'failed'; if (e.status === 'failed') e.detail = 'The contract refused it. No funds moved.'; break; }
       if ((await client.getTransactionCount({ address: account.address })) > e.nonce) {
-        if (await client.getTransactionReceipt({ hash: e.hash }).catch(() => null)) continue;
+        // The count and the receipt can come from different nodes. Calling a paid one failed would invite a second payment.
+        if (++gone < 10) { await new Promise((d) => setTimeout(d, 1000)); continue; }
         e.status = 'failed'; e.detail = 'Another transaction of this wallet took its place.'; break;
       }
       if (i % 20 === 0) await client.sendRawTransaction({ serializedTransaction: e.raw }).catch(() => {}); // already known is fine
@@ -146,7 +147,15 @@ export async function payer(o: PayerOptions) {
       try {
         const open = state.journal.find((e) => e.status === 'sent' || !e.reported);
         if (open) await settle(open);
-        if (claimed) { await pay(claimed); claimed = null; } // the network failed before it was signed
+        if (claimed) { // the network failed earlier. Meanwhile the owner may have stopped everything.
+          const p: Payment = claimed;
+          if (!state.journal.some((e) => same(e, p))) {
+            const h = await call<Hello & { stopped: boolean }>('/payer/hello');
+            const why = h.stopped ? 'Agent activity was stopped before it was signed. Nothing was sent.' : p.created < Date.now() / 1000 - 3600 ? 'The network was away for too long. Nothing was sent.' : '';
+            if (why || !h.open.some((x) => x.id === p.id)) { if (why) await call('/payer/report', { id: p.id, status: 'failed', detail: why }); claimed = null; continue; }
+          }
+          await pay(p); claimed = null;
+        }
         const r = await call<{ stopped: boolean; payment: Payment | null }>('/payer/next');
         if (r.payment) { last = ''; claimed = r.payment; await pay(claimed); claimed = null; continue; }
         say(r.stopped ? 'Stopped from the Monitor page. Waiting.' : `Ready. Waiting for payments of ${hello.name}.`);

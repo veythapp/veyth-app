@@ -43,6 +43,7 @@ export function site(s: Store, password?: string) {
     '/site': get,
     '/admin/login': (b, _auth, ip) => {
       if (!password) throw new Refusal('Set ADMIN_PASSWORD on the gateway first.', 503);
+      if (misses.size > 10_000) for (const [k, v] of misses) if (v.until <= now()) misses.delete(k);
       const m = misses.get(ip);
       if (m && m.until <= now()) misses.delete(ip);
       else if (m && m.n >= TRIES) throw new Refusal('Too many wrong passwords. Try again in 15 minutes.', 429);
