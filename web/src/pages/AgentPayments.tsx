@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { type Address, type Hex } from 'viem';
 import { chain, client, explorer } from '../chain/config.ts';
 import { useAct, useGateway, useLoad } from '../chain/gateway.tsx';
+import { gatewayUrl } from '../chain/config.ts';
 import { useStore } from '../chain/store.tsx';
 import { useTx } from '../chain/tx.tsx';
 import { amount, Field, Note, parseAmount, short, when } from '../ui/kit.tsx';
@@ -45,7 +46,7 @@ function Payer({ a, reload }: { a: Agent; reload(): Promise<void> }) {
   const { version } = useTx();
   useEffect(() => { if (a.wallet) void client.getBalance({ address: a.wallet }).then(setGas, () => setGas(undefined)); }, [a, version]);
   const [label, tone] = PAYER[a.payer];
-  const cmd = `node src/payer.ts ${token}`, n = parseAmount(fund, 18);
+  const cmd = `node src/payer.ts ${token} ${gatewayUrl}`, n = parseAmount(fund, 18);
   const connect = () => act(async () => { setToken((await call<{ token: string }>('/agents/payer/connect', { id: a.id })).token); setCopied(false); await reload(); });
   return (
     <section className="card stack"><header style={{ margin: 0 }}><h3>Payer</h3><span className={`badge ${tone}`}>{label}</span></header>

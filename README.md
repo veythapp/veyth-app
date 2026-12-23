@@ -7,11 +7,14 @@
 </p>
 
 <p align="center">
+  <a href="https://veyth.xyz">veyth.xyz</a> ·
+  <a href="https://veyth.xyz/app">App</a> ·
   <a href="#how-a-payment-travels">How it works</a> ·
   <a href="#agents">Agents and MCP</a> ·
   <a href="#build-and-run">Build and run</a> ·
   <a href="#verify-dont-trust">Verify</a> ·
-  <a href="https://robinhoodchain.blockscout.com/address/0x11106442c9112c9D7f913B6323e795F474a96366">Contract</a>
+  <a href="https://robinhoodchain.blockscout.com/address/0x11106442c9112c9D7f913B6323e795F474a96366">Contract</a> ·
+  <a href="https://x.com/veythxyz">@veythxyz</a>
 </p>
 
 <p align="center">
@@ -138,7 +141,7 @@ cd web && npm test && npm run test:e2e    # e2e uses your installed Chrome
 ```
 
 **Payer.** Open an agent, choose Payments, then **Connect a payer**, and run the command it shows in `server/`:
-`node src/payer.ts <token>`. The encrypted wallet is stored in `server/payer-data/`.
+`node src/payer.ts <token> <gateway address>`. Later, `node src/payer.ts` is enough. The encrypted wallet is stored in `server/payer-data/`.
 
 **Online.** Copy `server/env.example` to `server/.env`, fill it in, then `cd web && npm run online`. It builds the app and
 serves it with the gateway from one address on port 8787. The host needs HTTPS and a persistent disk for `server/data/`.
@@ -172,6 +175,7 @@ npm run deploy -- --send                    # sends a real transaction
   ```
   0xc8d97910d9689fa05ceba130f32223762466409b18c0357411e5e0895d27ae1a
   ```
+- **The official links** are [veyth.xyz](https://veyth.xyz) and [@veythxyz](https://x.com/veythxyz) on X.
 - **VEYTH never asks for your seed phrase, key file or password.**
 
 Found a security issue? Please report it through **Security → Report a vulnerability** on this repository rather than in a

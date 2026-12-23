@@ -286,13 +286,13 @@ try {
   } else {
   const until = async (f, what) => { for (let i = 0; i < 100; i++) { if (await f()) return; await page.waitForTimeout(150); } throw new Error(`waited too long for ${what}`); };
   if (part === 'payer') {
-  const payerRun = (token) => start([at('../../server/src/payer.ts'), ...(token ? [token] : [])], { PAYER_PASSWORD: 'a payer password', PAYER_DIR: join(tmp, 'payer'), GATEWAY_URL: GW, RPC_URL: RPC }, 'Payer ready');
+  const payerRun = (token) => start([at('../../server/src/payer.ts'), ...(token ? [token, GW] : [])], { PAYER_PASSWORD: 'a payer password', PAYER_DIR: join(tmp, 'payer'), RPC_URL: RPC }, 'Payer ready');
   const drop = async (k) => { k.removeAllListeners('exit'); end(k); kids.splice(kids.indexOf(k), 1); };
   await nav('Agents'); await btn('Sign in').click(); await page.getByRole('link', { name: 'Create an agent' }).click();
   await page.getByLabel('Name', { exact: true }).fill('Hosting agent'); await page.getByLabel('Model', { exact: true }).fill('test/model'); await btn('Create agent').click();
   await tab('Payments');
   await btn('Connect a payer').click();
-  let payer = await payerRun((await page.locator('pre.secret').textContent()).split(' ').pop());
+  let payer = await payerRun((await page.locator('pre.secret').textContent()).split(' ')[2]);
   await page.getByText('Running', { exact: true }).waitFor();
   const agentUrl = page.url();
   const paying = (await page.locator('.dl dd.mono').first().textContent()).trim();

@@ -170,11 +170,17 @@ const ask = (q: string) => new Promise<string>((done) => {
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
   const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
   if (existsSync(here('../.env'))) process.loadEnvFile(here('../.env'));
-  const env = process.env, chainId = Number(env.CHAIN_ID ?? 31337);
+  const env = process.env, dir = env.PAYER_DIR ?? here('../payer-data'), token = process.argv[2] ?? env.PAYER_TOKEN;
   try {
+    // node src/payer.ts <token> <address of the gateway>; the address is remembered for the next start.
+    const saved = !token && existsSync(dir) ? readdirSync(dir).filter((f) => /^agent-.+\.json$/.test(f)) : [];
+    const known = saved.length === 1 ? (JSON.parse(readFileSync(join(dir, saved[0]!), 'utf8')) as State).gateway : undefined;
+    const gateway = (process.argv[3] ?? env.GATEWAY_URL ?? known ?? 'http://127.0.0.1:8787').replace(/\/+$/, '');
+    if (!/^(https:\/\/|http:\/\/(127\.0\.0\.1|localhost)(:|$))/.test(gateway)) throw new Stop('The gateway address must start with https://.');
+    const chainId = await fetch(`${gateway}/healthz`, { signal: AbortSignal.timeout(20_000) }).then((r) => r.json()).then((j) => Number((j as { chainId: number }).chainId), () => { throw new Stop(`${gateway} is not reachable. Try again later.`); });
     const password = env.PAYER_PASSWORD ?? (process.stdin.isTTY ? await ask('Password for the agent wallet (at least 12 characters): ') : '');
     if (password.length < 12) throw new Stop('Use a password of at least 12 characters.');
-    const p = await payer({ password, token: process.argv[2] ?? env.PAYER_TOKEN, gateway: (env.GATEWAY_URL ?? 'http://127.0.0.1:8787').replace(/\/$/, ''), dir: env.PAYER_DIR ?? here('../payer-data'),
+    const p = await payer({ password, token, gateway, dir,
       rpc: env.RPC_URL ?? (chainId === 4663 ? 'https://rpc.mainnet.chain.robinhood.com' : 'http://127.0.0.1:8545'), deployments: new URL('../../web/public/deployments/', import.meta.url) });
     console.log(`Payer ready. Agent wallet ${p.address}\nKeep this window open. Press Ctrl+C to stop.`);
     await p.loop;
