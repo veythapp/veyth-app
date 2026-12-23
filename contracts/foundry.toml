@@ -1,0 +1,26 @@
+[profile.default]
+src = "src"
+out = "out"
+libs = ["lib"]
+test = "test"
+solc_version = "0.8.30"
+# Robinhood Chain executes Osaka opcodes, CLZ included: verified with eth_call.
+evm_version = "osaka"
+optimizer = true
+optimizer_runs = 10000
+via_ir = true
+# No ffi: tests read pre-generated fixtures only.
+ffi = false
+fs_permissions = [
+  { access = "read", path = "./test/fixtures" },
+  { access = "read", path = "./helpers" },
+
+]
+
+[lint]
+ignore = ["src/vendor/**"]
+
+[invariant]
+runs = 64
+depth = 32
+fail_on_revert = false

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+contracts/out/
+contracts/cache/
+web/public/deployments/31337.json
+server/data/
+.env
+.env.local
+server/payer-data/
